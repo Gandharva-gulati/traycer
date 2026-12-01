@@ -476,6 +476,8 @@ describe("UndeliveredSendsStore", () => {
       const images = new DraftImageStore({
         directory: join(directory, "draft-images"),
         logger: new RecordingLogger(),
+        ledger: sends.service,
+        clock: sends.clock,
       });
       // As desktop startup registers it.
       images.registerPersistedImageRootSource(() => sends.store.rootHashes());
@@ -486,7 +488,7 @@ describe("UndeliveredSendsStore", () => {
       Promise.resolve({ rooted: new Set<string>(), current: () => true });
     const first = await launch();
     const images = await openImages(first);
-    await images.put(hash, bytes);
+    await images.put(hash, bytes, first.service.clearFence()?.revision ?? -1);
     put(
       first,
       sendKey("s1"),

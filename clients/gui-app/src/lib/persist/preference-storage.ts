@@ -687,6 +687,8 @@ let desktopBridge: DesktopPreferenceBridge | null = null;
 let desktopPreferences: DesktopPreferences | null = null;
 let observedDesktopAdmission: PreferenceAdmission | null = null;
 const desktopAccountClearListeners = new Set<() => void>();
+let publishedClearRevision: number | null = null;
+const clearRevisionListeners = new Set<(revision: number) => void>();
 const receiptFenceListeners = new Set<(accountId: string) => void>();
 
 export function onDesktopReceiptFence(
@@ -696,6 +698,29 @@ export function onDesktopReceiptFence(
   return () => {
     receiptFenceListeners.delete(listener);
   };
+}
+
+/**
+ * Hear the clear revision this window's drafts live under: the one the
+ * preferences opened at, then each clear's, once every draft store has
+ * emptied and fenced what it began before it. Only ever advances; a listener
+ * added once it is known hears it at once.
+ */
+export function subscribeDesktopClearRevision(
+  listener: (revision: number) => void,
+): () => void {
+  clearRevisionListeners.add(listener);
+  if (publishedClearRevision !== null) listener(publishedClearRevision);
+  return () => {
+    clearRevisionListeners.delete(listener);
+  };
+}
+
+function publishClearRevision(revision: number): void {
+  if (publishedClearRevision !== null && revision <= publishedClearRevision)
+    return;
+  publishedClearRevision = revision;
+  for (const listener of [...clearRevisionListeners]) listener(revision);
 }
 
 export function onDesktopAccountClear(listener: () => void): () => void {
@@ -1481,6 +1506,7 @@ class DesktopPreferences implements PreferenceBackend {
     this.releaseServedWaiters();
     this.loadIfDue();
     notifyAccountPlacement();
+    publishClearRevision(this.clearRevision);
   }
 
   private installSnapshot(
@@ -1963,6 +1989,8 @@ class DesktopPreferences implements PreferenceBackend {
     }
     this.heardReset(advanced);
     this.releaseLedger();
+    // Last: every draft store above has emptied and fenced its old work.
+    publishClearRevision(revision);
   }
 
   private dropHeldEdits(copy: PreferenceCopy): void {

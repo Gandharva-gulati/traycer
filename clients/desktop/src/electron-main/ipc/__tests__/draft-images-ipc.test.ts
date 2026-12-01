@@ -12,6 +12,7 @@ import type {
   DraftImagePrepare,
   DraftImageSettled,
 } from "../../../ipc-contracts/draft-image-types";
+import { FakeClock } from "../../desktop-state/__tests__/desktop-state-test-support";
 import { DraftImageStore } from "../../draft-images/draft-image-store";
 import {
   registerDraftImagesIpc,
@@ -105,7 +106,7 @@ function fromMainFrame(window: Window): unknown {
 async function put(text: string): Promise<string> {
   const bytes = Buffer.from(text);
   const hash = createHash("sha256").update(bytes).digest("hex");
-  await invoke(RunnerHostInvoke.draftImagesPut, {}, hash, bytes);
+  await invoke(RunnerHostInvoke.draftImagesPut, {}, hash, bytes, 0);
   return hash;
 }
 
@@ -123,6 +124,11 @@ beforeEach(async () => {
   store = new DraftImageStore({
     directory: join(root, "draft-images"),
     logger: { info: vi.fn(), warn: vi.fn() },
+    ledger: {
+      clearFence: () => ({ revision: 0, generation: 0, cutoff: 0 }),
+      onChange: () => () => undefined,
+    },
+    clock: new FakeClock(0),
   });
   await store.load();
   windows = [];
